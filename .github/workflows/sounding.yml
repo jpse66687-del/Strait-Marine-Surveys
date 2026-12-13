@@ -1,0 +1,37 @@
+name: Build Marine Sounding APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'sounding/**'
+      - '.github/workflows/sounding.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.3'
+      - name: Prepare offline Android app
+        run: |
+          flutter create --platforms=android --android-language=java --org com.straitmarinesurveys --project-name marine_sounding sounding_app
+          mkdir -p sounding_app/android/app/src/main/assets
+          cp sounding/survey.html sounding_app/android/app/src/main/assets/survey.html
+          cp sounding/MainActivity.java sounding_app/android/app/src/main/java/com/straitmarinesurveys/marine_sounding/MainActivity.java
+          sed -i 's/android:label="marine_sounding"/android:label="Marine Sounding"/' sounding_app/android/app/src/main/AndroidManifest.xml
+      - name: Build APK
+        working-directory: sounding_app
+        run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Marine-Sounding-V3-1-APK
+          path: sounding_app/build/app/outputs/flutter-apk/app-release.apk
