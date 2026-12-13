@@ -1,0 +1,37 @@
+name: Build Marine Calendar APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'calendar/**'
+      - '.github/workflows/calendar.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.3'
+      - name: Prepare Android app
+        run: |
+          flutter create --platforms=android --android-language=java --org com.straitmarinesurveys --project-name marine_calendar calendar_app
+          cp calendar/MainActivity.java calendar_app/android/app/src/main/java/com/straitmarinesurveys/marine_calendar/MainActivity.java
+          MANIFEST=calendar_app/android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="marine_calendar"/android:label="Strait Marine Calendar"/' "$MANIFEST"
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.READ_CALENDAR" />' "$MANIFEST"
+      - name: Build APK
+        working-directory: calendar_app
+        run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Strait-Marine-Calendar-APK
+          path: calendar_app/build/app/outputs/flutter-apk/app-release.apk
