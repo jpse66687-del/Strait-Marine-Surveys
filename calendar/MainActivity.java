@@ -32,9 +32,13 @@ public class MainActivity extends Activity {
     private boolean refreshRequested=false;
     private long lastRead=0;
     private final Runnable recheck=()->load();
+    private final Runnable recheckLater=()->load();
+    private final Runnable recheckFinal=()->{refreshRequested=false;load();};
+    private TextView syncStatus;
+    private String syncMessage="";
     private int dayFilter=0;
     private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable tick=new Runnable(){public void run(){if(hasPermission()) load(); handler.postDelayed(this,60000);}};
+    private final Runnable tick=new Runnable(){public void run(){if(hasPermission()&&!refreshRequested) load(); handler.postDelayed(this,60000);}};
     private static class Event {long id,start,end;String title,desc,location;boolean allDay;}
     private final List<Event> events=new ArrayList<>();
     @Override public void onCreate(Bundle b){
@@ -49,7 +53,7 @@ public class MainActivity extends Activity {
     private int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
     private boolean hasPermission(){return checkSelfPermission(Manifest.permission.READ_CALENDAR)==PackageManager.PERMISSION_GRANTED;}
     @Override protected void onResume(){super.onResume();handler.removeCallbacks(tick);handler.post(tick);}
-    @Override protected void onPause(){handler.removeCallbacks(tick);handler.removeCallbacks(recheck);super.onPause();}
+    @Override protected void onPause(){handler.removeCallbacks(tick);handler.removeCallbacks(recheck);handler.removeCallbacks(recheckLater);handler.removeCallbacks(recheckFinal);refreshRequested=false;super.onPause();}
     @Override protected void onSaveInstanceState(Bundle b){b.putLong("month",month.getTimeInMillis());b.putInt("day",dayFilter);super.onSaveInstanceState(b);}
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==7)load();}
     private TextView txt(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextColor(color);t.setTextSize(size);if(bold)t.setTypeface(null,Typeface.BOLD);return t;}
@@ -92,18 +96,25 @@ public class MainActivity extends Activity {
         render();
     }
     private void refresh(){
-        load();
+        if(refreshRequested){Toast.makeText(this,"Actualización en curso",Toast.LENGTH_SHORT).show();return;}
         refreshRequested=true;
+        syncMessage="Actualizando calendario…";
+        if(syncStatus!=null)syncStatus.setText(syncMessage);
+        Toast.makeText(this,"Actualizando inspecciones…",Toast.LENGTH_SHORT).show();
+        handler.postDelayed(()->{if(!isFinishing()&&refreshRequested)requestCalendarSync();},150);
+    }
+    private void requestCalendarSync(){
+        load();
         if(accountName!=null&&accountType!=null){
             try{
                 Bundle extras=new Bundle();
                 extras.putBoolean(android.content.ContentResolver.SYNC_EXTRAS_MANUAL,true);
                 extras.putBoolean(android.content.ContentResolver.SYNC_EXTRAS_EXPEDITED,true);
                 android.content.ContentResolver.requestSync(new android.accounts.Account(accountName,accountType),CalendarContract.AUTHORITY,extras);
-                Toast.makeText(this,"Sincronización solicitada a Android",Toast.LENGTH_SHORT).show();
-            }catch(Exception e){Toast.makeText(this,"Actualiza también desde Google Calendar",Toast.LENGTH_LONG).show();}
-        }
-        render();handler.removeCallbacks(recheck);handler.postDelayed(recheck,3000);
+                syncMessage="Sincronización solicitada · comprobando cambios…";
+            }catch(Exception e){syncMessage="No se pudo solicitar la sincronización. Actualiza Google Calendar.";}
+        }else{syncMessage="Calendario no disponible en Android. Comprueba su sincronización.";}
+        render();handler.removeCallbacks(recheck);handler.removeCallbacks(recheckLater);handler.removeCallbacks(recheckFinal);handler.postDelayed(recheck,3000);handler.postDelayed(recheckLater,10000);handler.postDelayed(recheckFinal,25000);
     }
     private int day(Event e){return Integer.parseInt(fmt(e.start,"d",e.allDay));}
     private String clean(String s){return s==null?"":(s.contains("<")?Html.fromHtml(s.replace("\\n","<br>"),Html.FROM_HTML_MODE_LEGACY).toString():s).trim();}
@@ -119,17 +130,17 @@ public class MainActivity extends Activity {
         root.removeAllViews();
         root.addView(txt("⚓ STRAIT MARINE SURVEYS",21,WHITE,true));root.addView(txt("INSPECTION CALENDAR · EUROPE/MADRID",12,MUTED,false));space(root,12);
         if(!hasPermission()){root.addView(txt("Permite leer el calendario para mostrar las inspecciones. No se accede al correo.",16,WHITE,false));space(root,8);root.addView(btn("Dar permiso",()->requestPermissions(new String[]{Manifest.permission.READ_CALENDAR},7)));return;}
-        if(calId<0){root.addView(txt("Calendario privado no encontrado o sin sincronizar",18,WHITE,true));space(root,8);root.addView(txt("Crea o acepta el calendario «"+NAME+"» en Google Calendar y activa su sincronización en Android. No se muestran calendarios personales.",15,MUTED,false));space(root,12);root.addView(btn("Abrir Google Calendar",()->open("https://calendar.google.com")));space(root,8);root.addView(btn("Comprobar de nuevo",()->load()));return;}
+        if(calId<0){root.addView(txt("Calendario privado no encontrado o sin sincronizar",18,WHITE,true));space(root,8);root.addView(txt("Crea o acepta el calendario «"+NAME+"» en Google Calendar y activa su sincronización en Android. No se muestran calendarios personales.",15,MUTED,false));space(root,12);root.addView(btn("Abrir Google Calendar",()->open("https://calendar.google.com")));space(root,8);root.addView(btn("Comprobar de nuevo",()->{Toast.makeText(this,"Comprobando calendario…",Toast.LENGTH_SHORT).show();load();}));return;}
         LinearLayout nav=new LinearLayout(this);nav.setGravity(Gravity.CENTER_VERTICAL);Button prev=btn("‹",()->{month.add(Calendar.MONTH,-1);dayFilter=0;load();});nav.addView(prev,new LinearLayout.LayoutParams(dp(46),dp(42)));
         TextView title=txt(fmt(month.getTimeInMillis(),"MMMM yyyy",false),19,WHITE,true);title.setGravity(Gravity.CENTER);nav.addView(title,new LinearLayout.LayoutParams(0,dp(44),1));
         nav.addView(btn("›",()->{month.add(Calendar.MONTH,1);dayFilter=0;load();}),new LinearLayout.LayoutParams(dp(46),dp(42)));root.addView(nav);space(root,8);
-        Calendar a=first();int offset=(a.get(Calendar.DAY_OF_WEEK)+5)%7,max=a.getActualMaximum(Calendar.DAY_OF_MONTH);String[] ds={"L","M","X","J","V","S","D"};
+        Calendar a=first();Calendar now=Calendar.getInstance(tz);boolean currentMonth=a.get(Calendar.YEAR)==now.get(Calendar.YEAR)&&a.get(Calendar.MONTH)==now.get(Calendar.MONTH);int today=currentMonth?now.get(Calendar.DAY_OF_MONTH):0;int offset=(a.get(Calendar.DAY_OF_WEEK)+5)%7,max=a.getActualMaximum(Calendar.DAY_OF_MONTH);String[] ds={"L","M","X","J","V","S","D"};
         LinearLayout weekdays=new LinearLayout(this);for(String d:ds){TextView t=txt(d,13,MUTED,true);t.setGravity(Gravity.CENTER);weekdays.addView(t,new LinearLayout.LayoutParams(0,dp(25),1));}root.addView(weekdays);
-        for(int w=0;w<(offset+max+6)/7;w++){LinearLayout row=new LinearLayout(this);for(int k=0;k<7;k++){int d=w*7+k-offset+1;TextView v=txt(d<1||d>max?"":Integer.toString(d),15,WHITE,true);v.setGravity(Gravity.CENTER);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(37),1);p.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(v,p);if(d>=1&&d<=max){boolean hit=false;for(Event e:events)if(day(e)==d)hit=true;v.setBackground(shape(d==dayFilter?BLUE:hit?0xff285e53:PANEL));if(hit)v.setText(d+" •");final int n=d;v.setOnClickListener(x->{dayFilter=dayFilter==n?0:n;render();});}}root.addView(row);}
-        space(root,10);LinearLayout bar=new LinearLayout(this);bar.addView(btn("Hoy",()->{month=Calendar.getInstance(tz);month.set(Calendar.DAY_OF_MONTH,1);dayFilter=0;load();}),new LinearLayout.LayoutParams(0,dp(44),1));bar.addView(btn("Todo el mes",()->{dayFilter=0;render();}),new LinearLayout.LayoutParams(0,dp(44),1));bar.addView(btn("Actualizar",()->refresh()),new LinearLayout.LayoutParams(0,dp(44),1));root.addView(bar);space(root,6);
-        root.addView(txt("v1.1 · "+events.size()+" inspecciones locales · "+(lastRead==0?"sin lectura":fmt(lastRead,"HH:mm:ss",false)),12,MUTED,false));if(!readError.isEmpty())root.addView(txt(readError,13,0xfff4cb70,false));space(root,7);
+        for(int w=0;w<(offset+max+6)/7;w++){LinearLayout row=new LinearLayout(this);for(int k=0;k<7;k++){int d=w*7+k-offset+1;TextView v=txt(d<1||d>max?"":Integer.toString(d),15,WHITE,true);v.setGravity(Gravity.CENTER);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(37),1);p.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(v,p);if(d>=1&&d<=max){boolean hit=false;for(Event e:events)if(day(e)==d)hit=true;v.setBackground(shape(d==dayFilter?BLUE:d==today?0xff435b83:hit?0xff285e53:PANEL));if(hit)v.setText(d+" •");if(d==today)v.setContentDescription("Hoy, "+d+(hit?", con inspecciones":""));final int n=d;v.setOnClickListener(x->{dayFilter=dayFilter==n?0:n;render();});}}root.addView(row);}
+        space(root,10);LinearLayout bar=new LinearLayout(this);bar.addView(btn("Hoy",()->{Calendar current=Calendar.getInstance(tz);dayFilter=current.get(Calendar.DAY_OF_MONTH);month=(Calendar)current.clone();month.set(Calendar.DAY_OF_MONTH,1);Toast.makeText(this,"Hoy: "+fmt(current.getTimeInMillis(),"d MMMM",false),Toast.LENGTH_SHORT).show();load();}),new LinearLayout.LayoutParams(0,dp(44),1));bar.addView(btn("Todo el mes",()->{dayFilter=0;render();}),new LinearLayout.LayoutParams(0,dp(44),1));bar.addView(btn("Actualizar",()->refresh()),new LinearLayout.LayoutParams(0,dp(44),1));root.addView(bar);space(root,6);
+        root.addView(txt("v1.2 · "+events.size()+" inspecciones locales · "+(lastRead==0?"sin lectura":fmt(lastRead,"HH:mm:ss",false)),12,MUTED,false));syncStatus=txt(refreshRequested?syncMessage:lastRead==0?"Sin lectura del calendario":"Última lectura local: "+fmt(lastRead,"HH:mm:ss",false),13,0xff8ad4c1,false);root.addView(syncStatus);if(!readError.isEmpty())root.addView(txt(readError,13,0xfff4cb70,false));space(root,7);
         ScrollView scroll=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(1);scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         int count=0;for(Event e:events){if(dayFilter!=0&&day(e)!=dayFilter)continue;count++;LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setBackground(shape(PANEL));card.setPadding(dp(12),dp(10),dp(12),dp(10));card.addView(txt(clean(e.title),16,WHITE,true));card.addView(txt(fmt(e.start,e.allDay?"d MMMM":"d MMMM · HH:mm",e.allDay)+(e.allDay?" · sin hora confirmada":""),14,MUTED,false));if(e.location!=null&&!e.location.isEmpty())card.addView(txt(clean(e.location),13,MUTED,false));String desc=clean(e.desc);for(String line:desc.split("\\n")){if(line.startsWith("Estado:")||line.startsWith("ETA agente:")||line.startsWith("ETA AIS:"))card.addView(txt(line,13,0xff8ad4c1,false));}card.setOnClickListener(v->details(e));body.addView(card);space(body,8);}
-        if(count==0){body.addView(txt(dayFilter==0?"No hay inspecciones en la copia local de este mes.":"No hay inspecciones para el día "+dayFilter+".",16,MUTED,false));if(dayFilter==0){space(body,8);body.addView(btn("Abrir Google Calendar",()->open("https://calendar.google.com")));if(refreshRequested)body.addView(txt("Sincronización solicitada. Comprueba si el evento aparece en Google Calendar.",13,MUTED,false));}}
+        if(count==0){body.addView(txt(dayFilter==0?"No hay inspecciones en la copia local de este mes.":"No hay inspecciones para el día "+dayFilter+".",16,MUTED,false));if(dayFilter==0){space(body,8);body.addView(btn("Abrir Google Calendar",()->open("https://calendar.google.com")));if(refreshRequested)body.addView(txt("Comprobando si llegan cambios al calendario local.",13,MUTED,false));}}
     }
 }
