@@ -1,0 +1,3 @@
+# Condition Survey v0.1.0
+Public development preview for Android 8+. Offline inspection records, camera, gallery, dictation and report exports. Generic report layouts based on section-by-section or photographic appendix workflow. No original customer reports, corporate logos or third-party templates are distributed. Not affiliated with or endorsed by those companies. AI is not integrated. Inspectors must review and verify findings. Debug build, not a production release. Camera and export must be tested on a real device.
+Build: Java 17, Gradle 8.9, Android SDK 35. Run python3 prepare_templates.py then gradle assembleDebug.
