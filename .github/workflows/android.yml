@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'lib/**'
+      - 'vision-server/**'
       - '.github/workflows/android.yml'
 permissions:
   contents: read
@@ -26,6 +27,7 @@ jobs:
           cp lib/main.dart app/lib/main.dart
           cd app
           flutter pub add shared_preferences image_picker path_provider pdf printing
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
           sed -i 's/android:label="strait_marine_surveys"/android:label="Strait Marine Surveys"/' android/app/src/main/AndroidManifest.xml
       - name: Build APK
         working-directory: app
