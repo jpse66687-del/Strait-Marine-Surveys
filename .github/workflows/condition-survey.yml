@@ -2,7 +2,7 @@ name: Condition Survey APK
 on:
   workflow_dispatch:
   push:
-    branches: [condition-survey]
+    branches: [condition-survey, condition-survey-ai-v02]
     paths: ['condition-survey/**', '.github/workflows/condition-survey.yml']
 permissions:
   contents: read

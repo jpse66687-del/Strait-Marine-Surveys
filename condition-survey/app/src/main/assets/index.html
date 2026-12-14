@@ -42,7 +42,7 @@ function processNext(survey){
 function refreshAI(x){save();if(active===x.id&&view==='overview'){overview();loadPhotos()}}
 function aiTarget(x,r){
  if(r.confidence!=='high')return null;
- let names={'Main Deck':'Weather Deck','Mooring Station':'Mooring Stations','Bridge':'Bridge','Accommodation':'Accommodation','Hull':'Hull','Hatch Covers':'Hatch Covers','Engine Room':'Engine Room','Safety Equipment':'Safety Equipment'};
+ let names={'Main Deck':'Weather Deck','Mooring Station':'Mooring Stations','Bridge':'Bridge','Accommodation':'Accommodation','Hull':'Hull','Hatch Covers':'Hatch Covers','Engine Room':'Engine Room','Safety Equipment':'Safety Equipment','Cargo Cranes':'Cargo Cranes (number not established)'};
  let name=names[r.section], group='custom';
  if(r.section==='Cargo Hold'){
   if(!Number.isInteger(r.hold)||r.hold<1||r.hold>50)return null;
